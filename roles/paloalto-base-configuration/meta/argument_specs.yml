@@ -1,0 +1,39 @@
+---
+argument_specs:
+  main:
+    short_description: Apply baseline PAN-OS configuration declaratively to each firewall host
+    options:
+      panos_mgmt_ip:
+        type: str
+        required: true
+        description: Management IP address or FQDN of the target PAN-OS firewall.
+      panos_trust_ip:
+        type: str
+        required: true
+        description: Trust (internal) interface IP address (without CIDR suffix).
+      panos_untrust_ip:
+        type: str
+        required: true
+        description: Untrust (external) interface IP address (without CIDR suffix).
+      panos_admin_username:
+        type: str
+        required: false
+        description: PAN-OS administrator username (required if panos_api_key is unset).
+      panos_admin_password:
+        type: str
+        required: false
+        no_log: true
+        description: PAN-OS administrator password (required if panos_api_key is unset).
+      panos_api_key:
+        type: str
+        required: false
+        no_log: true
+        description: PAN-OS API key (preferred over username/password).
+      panos_config:
+        type: dict
+        required: true
+        description: Structured PAN-OS system, network, and policy settings.
+      subnets:
+        type: dict
+        required: true
+        description: Subnet and interface definitions for mgmt, trust, and untrust.

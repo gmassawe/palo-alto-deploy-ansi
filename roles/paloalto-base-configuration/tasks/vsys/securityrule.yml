@@ -1,38 +1,41 @@
-- name: Include vars from securityRules.yml
-  include_vars: "securityRules.yml"
+---
+- name: Override interzone-default security rule to log drops
+  paloaltonetworks.panos.panos_type_cmd:
+    provider: "{{ panos_provider }}"
+    cmd: edit
+    xpath: "/config/devices/entry[@name='localhost.localdomain']/vsys/entry[@name='{{ panos_vsys }}']/rulebase/default-security-rules/rules/entry[@name='interzone-default']"
+    element: >-
+      <entry name="interzone-default">
+        <action>deny</action>
+        <log-start>no</log-start>
+        <log-end>yes</log-end>
+        <log-setting>{{ panos_config.log_forwarding.name }}</log-setting>
+      </entry>
+  no_log: true
+  notify: Commit PAN-OS configuration
 
-- name: Clear security rules for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/vsys/entry[@name='vsys1']/rulebase/security/rules"
-    command: delete
-
-- name: Clear default security rules for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/vsys/entry[@name='vsys1']/rulebase/default-security-rules/rules"
-    command: delete
-
-- name: Override default Security Rule (interzone-default) for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/vsys/entry[@name='vsys1']/rulebase/default-security-rules/rules/entry[@name='interzone-default']"
-    element: "<action>deny</action>
-              <log-start>no</log-start>
-              <log-end>yes</log-end>
-              <log-setting>{{ configuration.logForwarding.name }}</log-setting>"
-
-- name: Create Security Rules for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/vsys/entry[@name='vsys1']/rulebase/security/rules/entry[@name='{{ item.ruleName }}']"
-    element: "{{ lookup('template', 'securityRule.xml.j2') }}"
-  loop: "{{ securityRules }}"
+- name: Configure Security Policy Rules
+  paloaltonetworks.panos.panos_security_rule:
+    provider: "{{ panos_provider }}"
+    rule_name: "{{ item.rule_name }}"
+    description: "{{ item.description | default(omit) }}"
+    source_zone: "{{ item.source_zone | default(['any']) }}"
+    destination_zone: "{{ item.destination_zone | default(['any']) }}"
+    source_ip: "{{ item.source_ip | default(['any']) }}"
+    destination_ip: "{{ item.destination_ip | default(['any']) }}"
+    source_user: "{{ item.source_user | default(['any']) }}"
+    category: "{{ item.category | default(['any']) }}"
+    application: "{{ item.application | default(['any']) }}"
+    service: "{{ item.service | default(['application-default']) }}"
+    hip_profiles: "{{ item.hip_profiles | default(['any']) }}"
+    tag_name: "{{ item.tag_name | default(omit) }}"
+    action: "{{ item.action | default('allow') }}"
+    log_setting: "{{ item.log_setting | default(panos_config.log_forwarding.name) }}"
+    group_profile: "{{ item.group_profile | default(panos_config.security_profile_group.name) }}"
+    vsys: "{{ panos_vsys }}"
+    state: present
+  loop: "{{ panos_security_rules }}"
+  loop_control:
+    label: "{{ item.rule_name }}"
+  no_log: true
+  notify: Commit PAN-OS configuration

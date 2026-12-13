@@ -1,0 +1,17 @@
+---
+panos_source_nat_rules:
+  - name: "SNAT-{{ panos_config.zones.internal_zone }}-to-{{ panos_config.zones.external_zone }}"
+    description: "Default Source NAT rule for traffic from {{ panos_config.zones.internal_zone }} to {{ panos_config.zones.external_zone }}"
+    from_zones:
+      - "{{ panos_config.zones.internal_zone }}"
+    to_zones:
+      - "{{ panos_config.zones.external_zone }}"
+    source_addresses:
+      - any
+    destination_addresses:
+      - any
+    service: any
+    source_translation_type: dynamic-ip-and-port
+    source_translation_address_type: interface-address
+    source_translation_interface: "{{ subnets.untrust.interface_name }}"
+    source_translation_ip_address: "{{ panos_untrust_ip }}/{{ subnets.untrust.netmask }}"

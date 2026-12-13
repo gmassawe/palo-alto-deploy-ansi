@@ -1,129 +1,103 @@
-- name: Include vars from {{ environmentShort }}.yml
-  include_vars: "{{ environmentShort }}.yml"
-
-- name: Fail if variables not set
-  assert:
+---
+- name: Validate firewall authentication configuration
+  ansible.builtin.assert:
     that:
-      - adminPassword != ""
+      - (panos_admin_password is defined and panos_admin_password | length > 0) or (azure_ssh_public_key is defined and azure_ssh_public_key | length > 0)
+      - groups['paloalto'] is defined and groups['paloalto'] | length > 0
+      - azure_vnet_name is defined and '<' not in azure_vnet_name
+      - azure_vnet_resource_group_name is defined and '<' not in azure_vnet_resource_group_name
+    fail_msg: >-
+      Verify that either panos_admin_password or azure_ssh_public_key is set, at least one host
+      exists in the 'paloalto' inventory group, and placeholder VNet values have been replaced.
+  no_log: true
 
-- name: Set playbook facts
-  set_fact:
-    time: "{{ ansible_date_time.iso8601_basic_short }}"
-    timeExpiry: "{{ '%Y-%m-%d' | strftime( ( ansible_date_time.epoch | int ) + ( 86400 * 3 )  ) }}"
-    resourceGroupName: "rg-{{ environmentShort }}-{{ locationShort }}-{{ rgCommonName }}"
-    storageAccountName: "strg{{ environmentShort }}{{ locationShort }}{{ rgCommonName }}"
-    storageContainerName: "ansible"
+- name: Build firewall list and deployment timestamp
+  ansible.builtin.set_fact:
+    azure_deployment_name: "{{ common_name }}-main-{{ now(utc=true, fmt='%Y%m%dT%H%M%SZ') }}"
+    azure_firewalls: >-
+      {%- set fw_list = [] -%}
+      {%- for fw_host in groups['paloalto'] -%}
+        {%- set _ = fw_list.append({
+          'name': fw_host,
+          'mgmtIp': hostvars[fw_host].panos_mgmt_ip,
+          'trustIp': hostvars[fw_host].panos_trust_ip,
+          'untrustIp': hostvars[fw_host].panos_untrust_ip,
+          'availabilityZone': hostvars[fw_host].azure_availability_zone | default(((loop.index0 % 3) + 1) | string)
+        }) -%}
+      {%- endfor -%}
+      {{ fw_list }}
 
-- name: Create Azure resource group ({{ resourceGroupName }})
-  azure_rm_resourcegroup:
-     name: "{{ resourceGroupName }}"
-     location: "{{ location }}"
-
-- name: Create Azure storage account ({{ storageAccountName }})
-  azure_rm_storageaccount:
-    resource_group: "{{ resourceGroupName }}"
-    name: "{{ storageAccountName }}"
-    type: Standard_RAGRS
-  register: storageAccount
-
-- name: Find files in ./roles/azure-deploy-paloalto/files
-  find:
-    paths: ./roles/azure-deploy-paloalto/files
-    recurse: yes
-    file_type: file
-  register: files
-
-- name: Create container ({{ storageContainerName }}) and upload files from ./roles/azure-deploy-paloalto/files
-  azure_rm_storageblob:
-    resource_group: "{{ resourceGroupName }}"
-    storage_account_name: "{{ storageAccountName }}"
-    container: "{{ storageContainerName }}"
-    blob: "{{ time }}/{{ item.path | regex_replace('^roles/azure-deploy-paloalto/files/(.*)', '\\1') }}"
-    src: "{{ item.path }}"
-  with_items: "{{ files.files }}"
-
-- name: Get Azure storage account keys
-  azure_rm_resource:
-    resource_group: "{{ resourceGroupName }}"
-    provider: storage
-    resource_type: storageAccounts
-    resource_name: "{{ storageAccountName }}/ListAccountSas"
-    api_version: "2018-03-01-preview"
-    method: POST
-    body:
-      signedServices: "b"
-      signedResourceTypes: "o"
-      signedPermission: "r"
-      signedProtocol: "https"
-      signedExpiry: "{{ timeExpiry }}"
-  register: storageAccountSas
-
-- name: Set Azure storage account facts
-  set_fact:
-    storageUri: "{{ storageAccount.state.primary_endpoints.blob }}"
-    storageSasToken: "{{ storageAccountSas.response.accountSasToken  }}"
-
-- name: Set ARM Template deployment name
-  set_fact:
-    deploymentName: "{{ commonName }}-main_{{ time }}"
-
-- name: Create azure deploy ({{ deploymentName }})
-  azure_rm_deployment:
+- name: Ensure Azure Resource Group exists
+  azure.azcollection.azure_rm_resourcegroup:
+    name: "{{ azure_resource_group_name }}"
+    location: "{{ azure_location }}"
     state: present
-    resource_group_name: "{{ resourceGroupName }}"
-    location: "{{ location }}"
-    deployment_name: "{{ deploymentName }}"
-    template_link: "{{ storageUri }}{{ storageContainerName }}/{{ time }}/armtemplates/paloalto/main.json?{{ storageSasToken }}"
+
+- name: Deploy Palo Alto VM-Series ARM template
+  azure.azcollection.azure_rm_deployment:
+    state: present
+    resource_group: "{{ azure_resource_group_name }}"
+    location: "{{ azure_location }}"
+    name: "{{ azure_deployment_name }}"
+    deployment_mode: incremental
+    template: "{{ lookup('ansible.builtin.file', role_path ~ '/files/armtemplates/paloalto.json') | from_json }}"
     parameters:
-      containerUri:
-        value: "{{ storageUri }}{{ storageContainerName }}"
-      containerSasToken:
-        value: "?{{ storageSasToken }}"
-      time:
-        value: "{{ time }}"
       environmentShort:
-        value: "{{ environmentShort }}"
+        value: "{{ env_short }}"
       locationShort:
-        value: "{{ locationShort }}"
-      vnetResourceGroupName:
-        value: "{{ vnetResourceGroupName }}"
-      vnetName:
-        value: "{{ vnetName }}"
-      subnets:
-        value: "{{ subnets }}"
+        value: "{{ azure_location_short }}"
       commonNameShort:
-        value: "{{ commonNameShort }}"
+        value: "{{ common_name_short }}"
+      vnetResourceGroupName:
+        value: "{{ azure_vnet_resource_group_name }}"
+      vnetName:
+        value: "{{ azure_vnet_name }}"
+      mgmtSubnetName:
+        value: "{{ subnets.mgmt.name }}"
+      trustSubnetName:
+        value: "{{ subnets.trust.name }}"
+      untrustSubnetName:
+        value: "{{ subnets.untrust.name }}"
+      firewalls:
+        value: "{{ azure_firewalls }}"
+      vmSize:
+        value: "{{ azure_vm_size }}"
+      panosPublisher:
+        value: "{{ azure_panos_publisher }}"
+      panosOffer:
+        value: "{{ azure_panos_offer }}"
+      panosSku:
+        value: "{{ azure_panos_sku }}"
+      panosVersion:
+        value: "{{ azure_panos_version }}"
+      enableAcceleratedNetworking:
+        value: "{{ azure_enable_accelerated_networking }}"
       adminUsername:
-        value: "{{ adminUsername }}"
+        value: "{{ panos_admin_username }}"
       adminPassword:
-        value: "{{ adminPassword }}"
+        value: "{{ panos_admin_password }}"
+      sshPublicKey:
+        value: "{{ azure_ssh_public_key }}"
+      mgmtAllowedSourcePrefixes:
+        value: "{{ azure_mgmt_allowed_source_prefixes }}"
       albPublicPorts:
-        value: "{{ albPublicPorts }}"
+        value: "{{ alb_public_ports }}"
       albInternalIps:
-        value: "{{ albInternalIps }}"
+        value: "{{ alb_internal_ips }}"
       albPublicPipCount:
-        value: "{{ albPublicPipCount }}"
-  register: mainDeployment
+        value: "{{ alb_public_pip_count }}"
+      albProbePort:
+        value: "{{ alb_probe_port }}"
+  register: azure_main_deployment
+  no_log: true
 
-- name: Get Public IP addresses
-  azure_rm_resource:
-    resource_group: "{{ resourceGroupName }}"
-    provider: network
-    resource_type: publicIPAddresses
-    resource_name: "pip-alb-{{ environmentShort }}-{{ locationShort }}-{{ commonNameShort }}-public-{{ item }}"
-    api_version: "2018-07-01"
-    method: GET
-  with_sequence: start=1 end={{ albPublicPipCount }} format=%02x
-  register: registerPips
+- name: Query external Load Balancer Public IP addresses
+  azure.azcollection.azure_rm_publicipaddress_info:
+    resource_group: "{{ azure_resource_group_name }}"
+    name: "pip-alb-{{ env_short }}-{{ azure_location_short }}-{{ common_name_short }}-public-{{ '%02d' | format(item) }}"
+  loop: "{{ range(1, alb_public_pip_count + 1) | list }}"
+  register: azure_alb_pip_info
 
-- name: Set fact for public IP addresses
-  set_fact:
-    publicIpAddresses: "{{ publicIpAddresses | default([]) + [ item.response.properties.ipAddress ] }}"
-  loop: "{{ registerPips.results }}"
-
-- name: Set fact for vmNames
-  set_fact:
-    vmNames: "{{ (vmNames | default([])) + [ vmName ] }}"
-  vars:
-    vmName: "vm-{{ environmentShort }}-{{ locationShort }}-{{ commonNameShort }}{{ item }}"
-  with_sequence: start=1 end=2 format=%02x
+- name: Publish external Load Balancer Public IPs as fact
+  ansible.builtin.set_fact:
+    alb_public_ips: "{{ azure_alb_pip_info.results | map(attribute='publicipaddresses') | map('first') | map(attribute='ip_address') | list }}"

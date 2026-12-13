@@ -1,0 +1,43 @@
+---
+panos_security_rules:
+  - rule_name: "Allow Azure ALB health probe to PA"
+    description: "Allow Azure Load Balancer to send health probes to Palo Alto Firewall"
+    source_zone:
+      - "{{ panos_config.zones.internal_zone }}"
+      - "{{ panos_config.zones.external_zone }}"
+    destination_zone:
+      - "{{ panos_config.zones.internal_zone }}"
+      - "{{ panos_config.zones.external_zone }}"
+    source_ip:
+      - 168.63.129.16
+    destination_ip:
+      - "{{ panos_trust_ip }}"
+      - "{{ panos_untrust_ip }}"
+    service:
+      - "service-https"
+    action: allow
+
+  - rule_name: "Deny management probe port to PA from everything"
+    description: "Deny all other sources from reaching health probe port on Palo Alto Firewall"
+    destination_ip:
+      - "{{ panos_trust_ip }}"
+      - "{{ panos_untrust_ip }}"
+    service:
+      - "service-https"
+    action: deny
+
+  - rule_name: "Deny unknown applications"
+    description: "Default security rule to deny unknown applications"
+    application:
+      - unknown-tcp
+      - unknown-udp
+      - unknown-p2p
+    action: deny
+
+  - rule_name: "{{ panos_config.zones.internal_zone }}-to-{{ panos_config.zones.external_zone }}"
+    description: "Default security rule for {{ panos_config.zones.internal_zone }}-to-{{ panos_config.zones.external_zone }}"
+    source_zone:
+      - "{{ panos_config.zones.internal_zone }}"
+    destination_zone:
+      - "{{ panos_config.zones.external_zone }}"
+    action: allow

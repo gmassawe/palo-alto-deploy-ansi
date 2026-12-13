@@ -1,31 +1,24 @@
-- name: Clear Zones for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/vsys/entry[@name='vsys1']/zone"
-    command: delete
+---
+- name: Configure internal security zone ({{ panos_config.zones.internal_zone }})
+  paloaltonetworks.panos.panos_zone:
+    provider: "{{ panos_provider }}"
+    name: "{{ panos_config.zones.internal_zone }}"
+    mode: layer3
+    interface:
+      - "{{ subnets.trust.interface_name }}"
+    vsys: "{{ panos_vsys }}"
+    state: present
+  no_log: true
+  notify: Commit PAN-OS configuration
 
-- name: Create Zone {{ configuration.zones.internalZone }} for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/vsys/entry[@name='vsys1']/zone/entry[@name='{{ configuration.zones.internalZone }}']"
-    element: "<network>
-                  <layer3>
-                      <member>{{ subnets[1].interfaceName }}</member>
-                  </layer3>
-              </network>"
-
-- name: Create Zone {{ configuration.zones.externalZone }} for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/vsys/entry[@name='vsys1']/zone/entry[@name='{{ configuration.zones.externalZone }}']"
-    element: "<network>
-                  <layer3>
-                      <member>{{ subnets[2].interfaceName }}</member>
-                  </layer3>
-              </network>"
+- name: Configure external security zone ({{ panos_config.zones.external_zone }})
+  paloaltonetworks.panos.panos_zone:
+    provider: "{{ panos_provider }}"
+    name: "{{ panos_config.zones.external_zone }}"
+    mode: layer3
+    interface:
+      - "{{ subnets.untrust.interface_name }}"
+    vsys: "{{ panos_vsys }}"
+    state: present
+  no_log: true
+  notify: Commit PAN-OS configuration

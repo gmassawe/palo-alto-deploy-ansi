@@ -1,25 +1,19 @@
-- name: Clear Interface Management Profiles for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/network/profiles/interface-management-profile"
-    command: delete
-
-- name: Create Interface Management Profile for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/network/profiles/interface-management-profile/entry[@name='{{ configuration.interfaceManagementProfile.name }}']"
-    element: "<http-ocsp>{{ configuration.interfaceManagementProfile.httpOcsp }}</http-ocsp>
-              <ping>{{ configuration.interfaceManagementProfile.ping }}</ping>
-              <http>{{ configuration.interfaceManagementProfile.http }}</http>
-              <https>{{ configuration.interfaceManagementProfile.https }}</https>
-              <ssh>{{ configuration.interfaceManagementProfile.ssh }}</ssh>
-              <snmp>{{ configuration.interfaceManagementProfile.snmp }}</snmp>
-              <userid-service>{{ configuration.interfaceManagementProfile.useridService }}</userid-service>
-              <userid-syslog-listener-ssl>{{ configuration.interfaceManagementProfile.useridSyslogListenerSsl }}</userid-syslog-listener-ssl>
-              <userid-syslog-listener-udp>{{ configuration.interfaceManagementProfile.useridSyslogListenerUdp }}</userid-syslog-listener-udp>
-              <response-pages>{{ configuration.interfaceManagementProfile.responsePages }}</response-pages>
-              <telnet>{{ configuration.interfaceManagementProfile.telnet }}</telnet>"
+---
+- name: Configure Interface Management Profile ({{ panos_config.interface_management_profile.name }})
+  paloaltonetworks.panos.panos_management_profile:
+    provider: "{{ panos_provider }}"
+    name: "{{ panos_config.interface_management_profile.name }}"
+    http_ocsp: "{{ panos_config.interface_management_profile.http_ocsp }}"
+    ping: "{{ panos_config.interface_management_profile.ping }}"
+    http: "{{ panos_config.interface_management_profile.http }}"
+    https: "{{ panos_config.interface_management_profile.https }}"
+    ssh: "{{ panos_config.interface_management_profile.ssh }}"
+    snmp: "{{ panos_config.interface_management_profile.snmp }}"
+    userid_service: "{{ panos_config.interface_management_profile.userid_service }}"
+    userid_syslog_listener_ssl: "{{ panos_config.interface_management_profile.userid_syslog_listener_ssl }}"
+    userid_syslog_listener_udp: "{{ panos_config.interface_management_profile.userid_syslog_listener_udp }}"
+    response_pages: "{{ panos_config.interface_management_profile.response_pages }}"
+    telnet: "{{ panos_config.interface_management_profile.telnet }}"
+    state: present
+  no_log: true
+  notify: Commit PAN-OS configuration

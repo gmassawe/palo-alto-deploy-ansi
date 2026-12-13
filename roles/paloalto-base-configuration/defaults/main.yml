@@ -1,0 +1,13 @@
+---
+panos_check_timeout: 600
+panos_check_interval: 10
+panos_commit_sync: true
+panos_vsys: vsys1
+panos_panorama_primary_ip: ""
+panos_panorama_secondary_ip: ""
+panos_api_key: ""
+panos_alb_public_ips: []
+panos_static_routes: []
+panos_static_dns_entries: []
+panos_security_rules: []
+panos_source_nat_rules: []

@@ -1,0 +1,52 @@
+---
+argument_specs:
+  main:
+    short_description: Deploy Palo Alto VM-Series firewalls and Azure Load Balancers via ARM
+    options:
+      azure_resource_group_name:
+        type: str
+        required: true
+        description: Target Azure Resource Group name.
+      azure_location:
+        type: str
+        required: true
+        description: Azure region (e.g., westeurope).
+      azure_vnet_resource_group_name:
+        type: str
+        required: true
+        description: Resource Group containing the existing Azure VNet.
+      azure_vnet_name:
+        type: str
+        required: true
+        description: Name of the existing Azure VNet.
+      panos_admin_username:
+        type: str
+        required: true
+        description: Administrator username for the VM-Series firewalls.
+      panos_admin_password:
+        type: str
+        required: false
+        no_log: true
+        description: Administrator password (required unless azure_ssh_public_key is provided).
+      azure_ssh_public_key:
+        type: str
+        required: false
+        description: SSH public key for key-based VM authentication.
+      subnets:
+        type: dict
+        required: true
+        description: Dictionary defining mgmt, trust, and untrust subnets.
+      alb_public_pip_count:
+        type: int
+        required: true
+        description: Number of Public IPs attached to the external Standard Load Balancer.
+      alb_public_ports:
+        type: list
+        elements: int
+        required: true
+        description: TCP ports load-balanced on the external ALB.
+      alb_internal_ips:
+        type: list
+        elements: str
+        required: true
+        description: Static private frontend IPs on the internal ALB.

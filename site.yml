@@ -1,12 +1,18 @@
-- hosts: azure
+---
+- name: Deploy Palo Alto Networks VM-Series infrastructure on Azure
+  hosts: azure
+  gather_facts: false
+  tags:
+    - deploy
+    - azure
   roles:
-    - azure-deploy-paloalto
-  environment:
-    AZURE_CLIENT_ID: "{{ AZURE_CLIENT_ID }}"
-    AZURE_SECRET: "{{ AZURE_SECRET }}"
-    AZURE_SUBSCRIPTION_ID: "{{ AZURE_SUBSCRIPTION_ID }}"
-    AZURE_TENANT: "{{ AZURE_TENANT }}"
+    - role: azure-deploy-paloalto
 
-- hosts: paloalto
+- name: Configure Palo Alto Networks VM-Series baseline
+  hosts: paloalto
+  gather_facts: false
+  tags:
+    - configure
+    - paloalto
   roles:
-    - paloalto-base-configuration
+    - role: paloalto-base-configuration

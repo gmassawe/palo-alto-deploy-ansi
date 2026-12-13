@@ -1,0 +1,18 @@
+---
+# Azure infrastructure deployment parameters
+azure_rg_common_name: paloalto
+azure_resource_group_name: "rg-{{ env_short }}-{{ azure_location_short }}-{{ azure_rg_common_name }}"
+azure_vnet_resource_group_name: "<Virtual Network Resource Group Name>"
+azure_vnet_name: "<Virtual Network Name>"
+
+# Modern VM-Series Azure Marketplace offer (replaces retired vmseries1 / Standard_DS3_v2)
+azure_vm_size: Standard_D4s_v3
+azure_panos_publisher: paloaltonetworks
+azure_panos_offer: vmseries-flex
+azure_panos_sku: byol
+# Pin a specific PAN-OS version for reproducible deployments (e.g., "11.1.407") or "latest"
+azure_panos_version: "latest"
+azure_enable_accelerated_networking: true
+
+# Optional CIDR list permitted to reach management NIC public IPs (empty = deny all internet)
+azure_mgmt_allowed_source_prefixes: []

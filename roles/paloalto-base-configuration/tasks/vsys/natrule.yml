@@ -1,19 +1,23 @@
-- name: Include vars from natRules.yml
-  include_vars: "natRules.yml"
-
-- name: Clear NAT rules for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/vsys/entry[@name='vsys1']/rulebase/nat/rules"
-    command: delete
-
-- name: Create Source NAT Rules for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/vsys/entry[@name='vsys1']/rulebase/nat/rules/entry[@name='{{ item.ruleName }}']"
-    element: "{{ lookup('template', 'sourceNatRule.xml.j2') }}"
-  loop: "{{ sourceNatRules }}"
+---
+- name: Configure Source NAT Policy Rules
+  paloaltonetworks.panos.panos_nat_rule2:
+    provider: "{{ panos_provider }}"
+    name: "{{ item.name }}"
+    description: "{{ item.description | default(omit) }}"
+    nat_type: "{{ item.nat_type | default('ipv4') }}"
+    from_zones: "{{ item.from_zones }}"
+    to_zones: "{{ item.to_zones }}"
+    source_addresses: "{{ item.source_addresses | default(['any']) }}"
+    destination_addresses: "{{ item.destination_addresses | default(['any']) }}"
+    service: "{{ item.service | default('any') }}"
+    source_translation_type: "{{ item.source_translation_type }}"
+    source_translation_address_type: "{{ item.source_translation_address_type }}"
+    source_translation_interface: "{{ item.source_translation_interface }}"
+    source_translation_ip_address: "{{ item.source_translation_ip_address | default(omit) }}"
+    vsys: "{{ panos_vsys }}"
+    state: present
+  loop: "{{ panos_source_nat_rules }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+  notify: Commit PAN-OS configuration

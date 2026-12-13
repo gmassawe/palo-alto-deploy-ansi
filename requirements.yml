@@ -1,0 +1,8 @@
+---
+collections:
+  - name: azure.azcollection
+    version: ">=2.7.0"
+  - name: paloaltonetworks.panos
+    version: ">=2.21.0"
+  - name: ansible.posix
+    version: ">=1.5.4"

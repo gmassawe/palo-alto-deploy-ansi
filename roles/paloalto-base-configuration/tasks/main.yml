@@ -1,110 +1,107 @@
-- name: Include vars from {{ environmentShort }}.yml
-  include_vars: "{{ environmentShort }}.yml"
+---
+- name: Validate PAN-OS authentication credentials
+  ansible.builtin.assert:
+    that:
+      - (panos_api_key is defined and panos_api_key | length > 0) or (panos_admin_username is defined and panos_admin_username | length > 0 and panos_admin_password is defined and panos_admin_password | length > 0)
+    fail_msg: "Provide either panos_api_key or both panos_admin_username and panos_admin_password."
+  no_log: true
 
-- name: Set fact for playbook
-  set_fact:
-    paManagementIps:
-    - "{{ subnets[0].ipAddresses[0] }}"
-    - "{{ subnets[0].ipAddresses[1] }}"
-    albPublicIps: "{{ publicIpAddresses }}"
+- name: Build PAN-OS provider dictionary
+  ansible.builtin.set_fact:
+    panos_provider: >-
+      {{
+        {'ip_address': panos_mgmt_ip, 'api_key': panos_api_key}
+        if (panos_api_key is defined and panos_api_key | length > 0)
+        else {'ip_address': panos_mgmt_ip, 'username': panos_admin_username, 'password': panos_admin_password}
+      }}
+  no_log: true
 
-- name: Wait for contact
-  panos_check:
-    ip_address: "{{ item }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-  register: result
-  until: not result is failed
-  retries: 60
-  delay: 10
-  loop: "{{ paManagementIps }}"
+- name: Resolve external ALB Public IPs from Azure play or override
+  ansible.builtin.set_fact:
+    panos_effective_alb_public_ips: >-
+      {{
+        panos_alb_public_ips
+        if (panos_alb_public_ips | length > 0)
+        else (hostvars['localhost'].alb_public_ips | default([]))
+      }}
 
-- name: Include Interface Profile management task
-  include_tasks: network/interfacemgmtprofile.yml
-  loop: "{{ paManagementIps }}"
-  loop_control:
-    loop_var: mainItem
-    index_var: mainIndex
+- name: Wait for PAN-OS firewall to become ready
+  paloaltonetworks.panos.panos_check:
+    provider: "{{ panos_provider }}"
+    timeout: "{{ panos_check_timeout }}"
+    interval: "{{ panos_check_interval }}"
+  no_log: true
+  tags:
+    - always
 
-- name: Include Network Interface management task
-  include_tasks: network/interfaces.yml
-  loop: "{{ paManagementIps }}"
-  loop_control:
-    loop_var: mainItem
-    index_var: mainIndex
+- name: Configure Interface Management Profile
+  ansible.builtin.import_tasks: network/interfacemgmtprofile.yml
+  tags:
+    - network
+    - mgmt_profile
 
-- name: Include dns proxy task
-  include_tasks: network/dnsproxy.yml
-  loop: "{{ paManagementIps }}"
-  loop_control:
-    loop_var: mainItem
-    index_var: mainIndex
+- name: Configure Virtual Routers
+  ansible.builtin.import_tasks: network/virtualrouter.yml
+  tags:
+    - network
+    - virtual_router
 
-- name: Include device configuration management task
-  include_tasks: device/deviceconfig.yml
-  loop: "{{ paManagementIps }}"
-  loop_control:
-    loop_var: mainItem
-    index_var: mainIndex
+- name: Configure Network Interfaces
+  ansible.builtin.import_tasks: network/interfaces.yml
+  tags:
+    - network
+    - interfaces
 
-- name: Include system management task
-  include_tasks: device/management.yml
-  loop: "{{ paManagementIps }}"
-  loop_control:
-    loop_var: mainItem
-    index_var: mainIndex
+- name: Configure Security Zones
+  ansible.builtin.import_tasks: vsys/zone.yml
+  tags:
+    - vsys
+    - zones
 
-- name: Include Virtual Router management task
-  include_tasks: network/virtualrouter.yml
-  loop: "{{ paManagementIps }}"
-  loop_control:
-    loop_var: mainItem
-    index_var: mainIndex
+- name: Configure Static Routes
+  ansible.builtin.import_tasks: network/static_routes.yml
+  tags:
+    - network
+    - static_routes
 
-- name: Include Zone management task
-  include_tasks: vsys/zone.yml
-  loop: "{{ paManagementIps }}"
-  loop_control:
-    loop_var: mainItem
-    index_var: mainIndex
+- name: Configure DNS Proxy
+  ansible.builtin.import_tasks: network/dnsproxy.yml
+  tags:
+    - network
+    - dns_proxy
 
-- name: Include Panorama management task
-  include_tasks: device/panorama.yml
-  loop: "{{ paManagementIps }}"
-  loop_control:
-    loop_var: mainItem
+- name: Configure Device System and Panorama Settings
+  ansible.builtin.import_tasks: device/deviceconfig.yml
+  tags:
+    - device
+    - system
 
-- name: Include Log Forwarding profile management task
-  include_tasks: vsys/logforward.yml
-  loop: "{{ paManagementIps }}"
-  loop_control:
-    loop_var: mainItem
-    index_var: mainIndex
+- name: Configure Device Management Lockout Settings
+  ansible.builtin.import_tasks: device/management.yml
+  tags:
+    - device
+    - management
 
-- name: Include Security Profile Group profile management task
-  include_tasks: vsys/securityprofilegroup.yml
-  loop: "{{ paManagementIps }}"
-  loop_control:
-    loop_var: mainItem
-    index_var: mainIndex
+- name: Configure Log Forwarding Profile
+  ansible.builtin.import_tasks: vsys/logforward.yml
+  tags:
+    - vsys
+    - log_forwarding
 
-- name: Include Security Policy management task
-  include_tasks: vsys/securityrule.yml
-  loop: "{{ paManagementIps }}"
-  loop_control:
-    loop_var: mainItem
-    index_var: mainIndex
+- name: Configure Security Profile Group
+  ansible.builtin.import_tasks: vsys/securityprofilegroup.yml
+  tags:
+    - vsys
+    - profile_group
 
-- name: Include NAT Policy management task
-  include_tasks: vsys/natrule.yml
-  loop: "{{ paManagementIps }}"
-  loop_control:
-    loop_var: mainItem
-    index_var: mainIndex
+- name: Configure Security Policy Rules
+  ansible.builtin.import_tasks: vsys/securityrule.yml
+  tags:
+    - vsys
+    - security_rules
 
-- name: Commit changes
-  panos_commit:
-      ip_address: "{{ item }}"
-      username: "{{ adminUsername }}"
-      password: "{{ adminPassword }}"
-  loop: "{{ paManagementIps }}"
+- name: Configure NAT Policy Rules
+  ansible.builtin.import_tasks: vsys/natrule.yml
+  tags:
+    - vsys
+    - nat_rules

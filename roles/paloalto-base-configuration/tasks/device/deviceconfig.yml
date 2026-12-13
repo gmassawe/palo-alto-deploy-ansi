@@ -1,171 +1,164 @@
-- name: Clear device configuration (system) for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system"
-    command: delete
+---
+- name: Configure core management settings (hostname, timezone, banner, NTP, Panorama)
+  paloaltonetworks.panos.panos_mgtconfig:
+    provider: "{{ panos_provider }}"
+    hostname: "{{ inventory_hostname }}"
+    timezone: "{{ panos_config.system.timezone }}"
+    login_banner: "{{ panos_config.system.login_banner }}"
+    ntp_server_primary: "{{ panos_config.system.ntp.primary }}"
+    ntp_server_secondary: "{{ panos_config.system.ntp.secondary }}"
+    panorama_primary: "{{ panos_panorama_primary_ip | default(omit, true) }}"
+    panorama_secondary: "{{ panos_panorama_secondary_ip | default(omit, true) }}"
+  no_log: true
+  notify: Commit PAN-OS configuration
 
-- name: Configure hostname for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system"
-    element: "<hostname>{{ vmNames[mainIndex] }}</hostname>"
+- name: Configure device geolocation
+  paloaltonetworks.panos.panos_type_cmd:
+    provider: "{{ panos_provider }}"
+    cmd: edit
+    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system/geo-location"
+    element: >-
+      <geo-location>
+        <latitude>{{ panos_config.system.latitude }}</latitude>
+        <longitude>{{ panos_config.system.longitude }}</longitude>
+      </geo-location>
+  no_log: true
+  notify: Commit PAN-OS configuration
 
-- name: Configure timezone for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system"
-    element: "<timezone>{{ configuration.deviceconfig.system.timezone }}</timezone>"
+- name: Configure management interface services
+  paloaltonetworks.panos.panos_type_cmd:
+    provider: "{{ panos_provider }}"
+    cmd: edit
+    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system/service"
+    element: >-
+      <service>
+        <disable-http>{{ 'yes' if panos_config.system.services.disable_http else 'no' }}</disable-http>
+        <disable-http-ocsp>{{ 'yes' if panos_config.system.services.disable_http_ocsp else 'no' }}</disable-http-ocsp>
+        <disable-https>{{ 'yes' if panos_config.system.services.disable_https else 'no' }}</disable-https>
+        <disable-icmp>{{ 'yes' if panos_config.system.services.disable_icmp else 'no' }}</disable-icmp>
+        <disable-snmp>{{ 'yes' if panos_config.system.services.disable_snmp else 'no' }}</disable-snmp>
+        <disable-ssh>{{ 'yes' if panos_config.system.services.disable_ssh else 'no' }}</disable-ssh>
+        <disable-telnet>{{ 'yes' if panos_config.system.services.disable_telnet else 'no' }}</disable-telnet>
+        <disable-userid-service>{{ 'yes' if panos_config.system.services.disable_userid_service else 'no' }}</disable-userid-service>
+        <disable-userid-syslog-listener-ssl>{{ 'yes' if panos_config.system.services.disable_userid_syslog_listener_ssl else 'no' }}</disable-userid-syslog-listener-ssl>
+        <disable-userid-syslog-listener-udp>{{ 'yes' if panos_config.system.services.disable_userid_syslog_listener_udp else 'no' }}</disable-userid-syslog-listener-udp>
+      </service>
+  no_log: true
+  notify: Commit PAN-OS configuration
 
-- name: Configure login banner for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system"
-    element: "<login-banner>{{ configuration.deviceconfig.system.banner }}</login-banner>"
+- name: Configure SNMPv3 settings
+  paloaltonetworks.panos.panos_type_cmd:
+    provider: "{{ panos_provider }}"
+    cmd: edit
+    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system/snmp-setting"
+    element: >-
+      <snmp-setting>
+        <access-setting>
+          <version>
+            <v3>
+              <views>
+                <entry name="default-view">
+                  <view>
+                    <entry name="all">
+                      <oid>.1</oid>
+                      <option>include</option>
+                    </entry>
+                  </view>
+                </entry>
+              </views>
+              <users>
+                <entry name="{{ panos_config.system.snmp.v3_user }}">
+                  <authpwd>{{ panos_config.system.snmp.v3_auth_password }}</authpwd>
+                  <privpwd>{{ panos_config.system.snmp.v3_priv_password }}</privpwd>
+                  <view>default-view</view>
+                </entry>
+              </users>
+            </v3>
+          </version>
+        </access-setting>
+        <snmp-system>
+          <location>{{ panos_config.system.snmp.location }}</location>
+          <contact>{{ panos_config.system.snmp.contact }}</contact>
+        </snmp-system>
+      </snmp-setting>
+  when:
+    - panos_config.system.snmp.enabled | default(false)
+    - panos_config.system.snmp.v3_auth_password | default('') | length > 0
+    - panos_config.system.snmp.v3_priv_password | default('') | length > 0
+  no_log: true
+  notify: Commit PAN-OS configuration
 
-- name: Configure geolocation for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system"
-    element: "<geo-location><latitude>{{ configuration.deviceconfig.system.latitude }}</latitude><longitude>{{ configuration.deviceconfig.system.longitude }}</longitude></geo-location>"
+- name: Bind system DNS to DNS Proxy object
+  paloaltonetworks.panos.panos_type_cmd:
+    provider: "{{ panos_provider }}"
+    cmd: edit
+    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system/dns-setting"
+    element: >-
+      <dns-setting>
+        <dns-proxy-object>{{ panos_config.dns_proxy.name }}</dns-proxy-object>
+      </dns-setting>
+  no_log: true
+  notify: Commit PAN-OS configuration
 
-- name: Configure management services for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system"
-    element: "<service>
-                <disable-http>{{ configuration.deviceconfig.system.services.disableHttp }}</disable-http>
-                <disable-http-ocsp>{{ configuration.deviceconfig.system.services.disableHttpOcsp }}</disable-http-ocsp>
-                <disable-https>{{ configuration.deviceconfig.system.services.disableHttps }}</disable-https>
-                <disable-icmp>{{ configuration.deviceconfig.system.services.disableIcmp }}</disable-icmp>
-                <disable-snmp>{{ configuration.deviceconfig.system.services.disableSnmp }}</disable-snmp>
-                <disable-ssh>{{ configuration.deviceconfig.system.services.disableSsh }}</disable-ssh>
-                <disable-telnet>{{ configuration.deviceconfig.system.services.disableTelnet }}</disable-telnet>
-                <disable-userid-service>{{ configuration.deviceconfig.system.services.disableUseridService }}</disable-userid-service>
-                <disable-userid-syslog-listener-ssl>{{ configuration.deviceconfig.system.services.disableUseridSyslogListenerSsl }}</disable-userid-syslog-listener-ssl>
-                <disable-userid-syslog-listener-udp>{{ configuration.deviceconfig.system.services.disableUseridSyslogListenerUdp }}</disable-userid-syslog-listener-udp>
-              </service>"
-
-- name: Configure SNMP settings for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system"
-    element: "<snmp-setting>
-                <access-setting>
-                  <version>
-                    <v2c>
-                      <snmp-community-string>{{ configuration.deviceconfig.system.snmp.community }}</snmp-community-string>
-                    </v2c>
-                  </version>
-                </access-setting>
-                <snmp-system>
-                  <location>{{ configuration.deviceconfig.system.snmp.location }}</location>
-                  <contact>{{ configuration.deviceconfig.system.snmp.contact }}</contact>
-                </snmp-system>
-              </snmp-setting>"
-
-- name: Configure NTP settings for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system"
-    element: "<ntp-servers>
-                <primary-ntp-server>
-                  <authentication-type><none/></authentication-type>
-                  <ntp-server-address>{{ configuration.deviceconfig.system.ntp.primary }}</ntp-server-address>
-                </primary-ntp-server>
-                <secondary-ntp-server>
-                  <authentication-type><none/></authentication-type>
-                  <ntp-server-address>{{ configuration.deviceconfig.system.ntp.secondary }}</ntp-server-address>
-                </secondary-ntp-server>
-              </ntp-servers>"
-
-- name: Configure DNS settings for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system"
-    element: "<dns-setting>
-                <dns-proxy-object>{{ configuration.dnsProxy.name }}</dns-proxy-object>
-              </dns-setting>"
-
-- name: Configure update schedule (threats) for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system/update-schedule/threats"
-    element: "<recurring>
-                <every-30-mins>
-                  <at>0</at>
-                  <action>{{ configuration.deviceconfig.system.updateSchedule.threats.action }}</action>
-                </every-30-mins>
-                <threshold>{{ configuration.deviceconfig.system.updateSchedule.threats.threshold }}</threshold>
-              </recurring>"
-
-- name: Configure update schedule (global-protect-clientless-vpn) for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system/update-schedule/global-protect-clientless-vpn"
-    element: "<recurring>
-                <daily>
-                  <at>{{ configuration.deviceconfig.system.updateSchedule.globalProtectClientlessVpn.at }}</at>
-                  <action>{{ configuration.deviceconfig.system.updateSchedule.globalProtectClientlessVpn.action }}</action>
-                </daily>
-              </recurring>"
-
-- name: Configure update schedule (global-protect-datafile) for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system/update-schedule/global-protect-datafile"
-    element: "<recurring>
-                <daily>
-                  <at>{{ configuration.deviceconfig.system.updateSchedule.globalProtectDatafile.at }}</at>
-                  <action>{{ configuration.deviceconfig.system.updateSchedule.globalProtectDatafile.action }}</action>
-                </daily>
-              </recurring>"
-
-- name: Configure update schedule (wildfire) for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system/update-schedule/wildfire"
-    element: "<recurring>
-                <every-min>
-                  <action>{{ configuration.deviceconfig.system.updateSchedule.wildfire.action }}</action>
-                </every-min>
-              </recurring>"
-
-- name: Configure update schedule (antivirus) for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system/update-schedule/anti-virus"
-    element: "<recurring>
-                <hourly>
-                  <at>{{ configuration.deviceconfig.system.updateSchedule.antivirus.at }}</at>
-                  <action>{{ configuration.deviceconfig.system.updateSchedule.antivirus.action }}</action>
-                </hourly>
-                <threshold>{{ configuration.deviceconfig.system.updateSchedule.antivirus.threshold }}</threshold>
-              </recurring>"
+- name: Configure dynamic content update schedules
+  paloaltonetworks.panos.panos_type_cmd:
+    provider: "{{ panos_provider }}"
+    cmd: edit
+    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/system/update-schedule/{{ item.path }}"
+    element: "{{ item.element }}"
+  loop:
+    - path: threats
+      element: >-
+        <threats>
+          <recurring>
+            <every-30-mins>
+              <at>0</at>
+              <action>{{ panos_config.system.update_schedule.threats.action }}</action>
+            </every-30-mins>
+            <threshold>{{ panos_config.system.update_schedule.threats.threshold }}</threshold>
+          </recurring>
+        </threats>
+    - path: global-protect-clientless-vpn
+      element: >-
+        <global-protect-clientless-vpn>
+          <recurring>
+            <daily>
+              <at>{{ panos_config.system.update_schedule.global_protect_clientless_vpn.at }}</at>
+              <action>{{ panos_config.system.update_schedule.global_protect_clientless_vpn.action }}</action>
+            </daily>
+          </recurring>
+        </global-protect-clientless-vpn>
+    - path: global-protect-datafile
+      element: >-
+        <global-protect-datafile>
+          <recurring>
+            <daily>
+              <at>{{ panos_config.system.update_schedule.global_protect_datafile.at }}</at>
+              <action>{{ panos_config.system.update_schedule.global_protect_datafile.action }}</action>
+            </daily>
+          </recurring>
+        </global-protect-datafile>
+    - path: wildfire
+      element: >-
+        <wildfire>
+          <recurring>
+            <every-min>
+              <action>{{ panos_config.system.update_schedule.wildfire.action }}</action>
+            </every-min>
+          </recurring>
+        </wildfire>
+    - path: anti-virus
+      element: >-
+        <anti-virus>
+          <recurring>
+            <hourly>
+              <at>{{ panos_config.system.update_schedule.antivirus.at }}</at>
+              <action>{{ panos_config.system.update_schedule.antivirus.action }}</action>
+            </hourly>
+            <threshold>{{ panos_config.system.update_schedule.antivirus.threshold }}</threshold>
+          </recurring>
+        </anti-virus>
+  loop_control:
+    label: "{{ item.path }}"
+  no_log: true
+  notify: Commit PAN-OS configuration

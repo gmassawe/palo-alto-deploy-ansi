@@ -1,0 +1,17 @@
+# Python / Virtual Environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Ansible artifacts & secrets
+*.retry
+.vault_pass
+vault_pass.txt
+**/vault.yml
+!**/vault.yml.example
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store

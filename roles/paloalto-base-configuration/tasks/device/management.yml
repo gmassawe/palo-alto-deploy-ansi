@@ -1,18 +1,13 @@
-- name: Clear device configuration (management) for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/setting/management"
-    command: delete
-
-- name: Configure admin lockout settings for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/setting/management"
-    element: "<admin-lockout>
-                <lockout-time>{{ configuration.deviceconfig.management.adminLockoutTime }}</lockout-time>
-                <failed-attempts>{{ configuration.deviceconfig.management.adminLockoutFailedAttempts }}</failed-attempts>
-              </admin-lockout>"
+---
+- name: Configure administrator lockout policy
+  paloaltonetworks.panos.panos_type_cmd:
+    provider: "{{ panos_provider }}"
+    cmd: edit
+    xpath: "/config/devices/entry[@name='localhost.localdomain']/deviceconfig/setting/management/admin-lockout"
+    element: >-
+      <admin-lockout>
+        <lockout-time>{{ panos_config.management.admin_lockout_time }}</lockout-time>
+        <failed-attempts>{{ panos_config.management.admin_lockout_failed_attempts }}</failed-attempts>
+      </admin-lockout>
+  no_log: true
+  notify: Commit PAN-OS configuration

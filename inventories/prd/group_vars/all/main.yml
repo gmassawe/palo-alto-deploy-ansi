@@ -1,0 +1,46 @@
+---
+# Shared environment and network topology settings
+env_name: production
+env_short: prd
+azure_location: westeurope
+azure_location_short: we
+common_name: paloalto
+common_name_short: pa
+
+# Firewall administrator account (secrets stored in vault.yml)
+panos_admin_username: "<Admin Username>"
+panos_admin_password: "{{ vault_panos_admin_password | default('') }}"
+panos_api_key: "{{ vault_panos_api_key | default('') }}"
+# Recommended: provide an SSH public key so password SSH login can be disabled on Azure VMs
+azure_ssh_public_key: ""
+
+# Azure Load Balancer settings
+alb_public_pip_count: 4
+alb_public_ports:
+  - 80
+  - 443
+# Health probe port (must match an enabled service on panos_interface_management_profile)
+alb_probe_port: 443
+alb_internal_ips:
+  - 10.0.2.101
+  - 10.0.2.102
+  - 10.0.2.103
+  - 10.0.2.104
+  - 10.0.2.105
+
+# Subnet definitions (mgmt, trust, untrust)
+subnets:
+  mgmt:
+    name: "<Management subnet name>"
+    netmask: 24
+    gateway: 10.0.1.1
+  trust:
+    name: "<Trust subnet name>"
+    netmask: 24
+    gateway: 10.0.2.1
+    interface_name: ethernet1/1
+  untrust:
+    name: "<Untrust subnet name>"
+    netmask: 24
+    gateway: 10.0.3.1
+    interface_name: ethernet1/2

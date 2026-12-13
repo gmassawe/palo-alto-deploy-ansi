@@ -1,0 +1,33 @@
+<entry name="{{ panos_config.dns_proxy.name }}">
+  <cache>
+    <max-ttl>
+      <enabled>{{ 'yes' if panos_config.dns_proxy.cache_max_ttl_enabled else 'no' }}</enabled>
+      <time-to-live>{{ panos_config.dns_proxy.cache_max_ttl }}</time-to-live>
+    </max-ttl>
+    <enabled>{{ 'yes' if panos_config.dns_proxy.cache_enabled else 'no' }}</enabled>
+  </cache>
+  <default>
+    <primary>{{ panos_config.dns_proxy.primary }}</primary>
+    <secondary>{{ panos_config.dns_proxy.secondary }}</secondary>
+  </default>
+  <tcp-queries>
+    <enabled>{{ 'yes' if panos_config.dns_proxy.tcp_queries_enabled else 'no' }}</enabled>
+  </tcp-queries>
+  <interface>
+    <member>{{ subnets.trust.interface_name }}</member>
+  </interface>
+{% if panos_static_dns_entries | default([]) | length > 0 %}
+  <static-entries>
+{% for entry in panos_static_dns_entries %}
+    <entry name="{{ entry.fqdn }}">
+      <address>
+{% for ip_address in entry.ip_addresses %}
+        <member>{{ ip_address }}</member>
+{% endfor %}
+      </address>
+      <domain>{{ entry.fqdn }}</domain>
+    </entry>
+{% endfor %}
+  </static-entries>
+{% endif %}
+</entry>

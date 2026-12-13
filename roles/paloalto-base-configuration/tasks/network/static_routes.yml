@@ -1,0 +1,17 @@
+---
+- name: Configure static routes
+  paloaltonetworks.panos.panos_static_route:
+    provider: "{{ panos_provider }}"
+    name: "{{ item.name }}"
+    virtual_router: "{{ item.virtual_router }}"
+    destination: "{{ item.destination }}"
+    nexthop_type: "{{ item.nexthop_type | default('ip-address') }}"
+    nexthop: "{{ item.nexthop }}"
+    interface: "{{ item.interface | default(omit) }}"
+    metric: "{{ item.metric | default(10) }}"
+    state: present
+  loop: "{{ panos_static_routes }}"
+  loop_control:
+    label: "{{ item.virtual_router }} / {{ item.name }} -> {{ item.destination }}"
+  no_log: true
+  notify: Commit PAN-OS configuration

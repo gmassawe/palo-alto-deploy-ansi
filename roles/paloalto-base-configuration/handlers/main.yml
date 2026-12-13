@@ -1,0 +1,7 @@
+---
+- name: Commit PAN-OS configuration
+  paloaltonetworks.panos.panos_commit_firewall:
+    provider: "{{ panos_provider }}"
+    sync: "{{ panos_commit_sync }}"
+    description: "Baseline configuration applied by Ansible"
+  no_log: true

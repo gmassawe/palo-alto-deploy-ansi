@@ -1,21 +1,41 @@
-- name: Inlcude delete_ips.yml
-  include_tasks: delete_ips.yml
-  vars:
-    interfaceName: "{{ item }}"
-  loop:
-  - "{{ subnets[1].interfaceName }}"
-  - "{{ subnets[2].interfaceName }}"
+---
+- name: Build interface IP address lists
+  ansible.builtin.set_fact:
+    panos_trust_interface_ips: >-
+      {{
+        [panos_trust_ip ~ '/' ~ (subnets.trust.netmask | string)]
+        + (alb_internal_ips | default([]) | map('regex_replace', '$', '/32') | list)
+      }}
+    panos_untrust_interface_ips: >-
+      {{
+        [panos_untrust_ip ~ '/' ~ (subnets.untrust.netmask | string)]
+        + (panos_effective_alb_public_ips | default([]) | map('regex_replace', '$', '/32') | list)
+      }}
 
-- name: Inlcude set_ips.yml
-  include_tasks: set_ips.yml
+- name: Configure trust Layer 3 interface ({{ subnets.trust.interface_name }})
+  paloaltonetworks.panos.panos_interface:
+    provider: "{{ panos_provider }}"
+    if_name: "{{ subnets.trust.interface_name }}"
+    mode: layer3
+    ip: "{{ panos_trust_interface_ips }}"
+    management_profile: "{{ panos_config.interface_management_profile.name }}"
+    zone_name: "{{ panos_config.zones.internal_zone }}"
+    vr_name: "{{ panos_config.virtual_routers.internal_router }}"
+    vsys: "{{ panos_vsys }}"
+    state: present
+  no_log: true
+  notify: Commit PAN-OS configuration
 
-- name: Set management profile on interfaces
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/network/interface/ethernet/entry[@name='{{ item }}']/layer3"
-    element: "<interface-management-profile>{{ configuration.interfaceManagementProfile.name }}</interface-management-profile>"
-  loop:
-  - "{{ subnets[1].interfaceName }}"
-  - "{{ subnets[2].interfaceName }}"
+- name: Configure untrust Layer 3 interface ({{ subnets.untrust.interface_name }})
+  paloaltonetworks.panos.panos_interface:
+    provider: "{{ panos_provider }}"
+    if_name: "{{ subnets.untrust.interface_name }}"
+    mode: layer3
+    ip: "{{ panos_untrust_interface_ips }}"
+    management_profile: "{{ panos_config.interface_management_profile.name }}"
+    zone_name: "{{ panos_config.zones.external_zone }}"
+    vr_name: "{{ panos_config.virtual_routers.external_router }}"
+    vsys: "{{ panos_vsys }}"
+    state: present
+  no_log: true
+  notify: Commit PAN-OS configuration

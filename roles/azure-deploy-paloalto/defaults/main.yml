@@ -1,0 +1,24 @@
+---
+azure_location: westeurope
+azure_location_short: we
+env_short: prd
+common_name: paloalto
+common_name_short: pa
+azure_rg_common_name: paloalto
+azure_resource_group_name: "rg-{{ env_short }}-{{ azure_location_short }}-{{ azure_rg_common_name }}"
+
+azure_vm_size: Standard_D4s_v3
+azure_panos_publisher: paloaltonetworks
+azure_panos_offer: vmseries-flex
+azure_panos_sku: byol
+azure_panos_version: "latest"
+azure_enable_accelerated_networking: true
+azure_mgmt_allowed_source_prefixes: []
+azure_ssh_public_key: ""
+
+alb_public_pip_count: 4
+alb_public_ports:
+  - 80
+  - 443
+alb_probe_port: 443
+alb_internal_ips: []

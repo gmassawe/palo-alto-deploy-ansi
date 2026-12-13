@@ -1,16 +1,10 @@
-- name: Clear Log Forward Profiles for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/vsys/entry[@name='vsys1']/log-settings/profiles"
-    command: delete
-
-- name: Create Log Forward Profile {{ configuration.logForwarding.name }} for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/vsys/entry[@name='vsys1']/log-settings/profiles/entry[@name='{{ configuration.logForwarding.name }}']"
-    element: "<match-list></match-list>
-              <description>{{ configuration.logForwarding.description }}</description>"
+---
+- name: Configure Log Forwarding Profile ({{ panos_config.log_forwarding.name }})
+  paloaltonetworks.panos.panos_log_forwarding_profile:
+    provider: "{{ panos_provider }}"
+    name: "{{ panos_config.log_forwarding.name }}"
+    description: "{{ panos_config.log_forwarding.description }}"
+    vsys: "{{ panos_vsys }}"
+    state: present
+  no_log: true
+  notify: Commit PAN-OS configuration

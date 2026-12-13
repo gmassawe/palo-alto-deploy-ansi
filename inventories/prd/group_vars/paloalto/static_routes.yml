@@ -1,0 +1,81 @@
+---
+panos_static_routes:
+  - virtual_router: "{{ panos_config.virtual_routers.internal_router }}"
+    name: "Azure ALB Probes"
+    interface: "{{ subnets.trust.interface_name }}"
+    nexthop_type: ip-address
+    nexthop: "{{ subnets.trust.gateway }}"
+    destination: 168.63.129.16/32
+    metric: 10
+
+  - virtual_router: "{{ panos_config.virtual_routers.internal_router }}"
+    name: "Internal-01"
+    interface: "{{ subnets.trust.interface_name }}"
+    nexthop_type: ip-address
+    nexthop: "{{ subnets.trust.gateway }}"
+    destination: 10.0.0.0/8
+    metric: 10
+
+  - virtual_router: "{{ panos_config.virtual_routers.internal_router }}"
+    name: "Internal-02"
+    interface: "{{ subnets.trust.interface_name }}"
+    nexthop_type: ip-address
+    nexthop: "{{ subnets.trust.gateway }}"
+    destination: 172.16.0.0/12
+    metric: 10
+
+  - virtual_router: "{{ panos_config.virtual_routers.internal_router }}"
+    name: "Internal-03"
+    interface: "{{ subnets.trust.interface_name }}"
+    nexthop_type: ip-address
+    nexthop: "{{ subnets.trust.gateway }}"
+    destination: 192.168.0.0/16
+    metric: 10
+
+  - virtual_router: "{{ panos_config.virtual_routers.internal_router }}"
+    name: "Default"
+    interface: "{{ subnets.trust.interface_name }}"
+    nexthop_type: next-vr
+    nexthop: "{{ panos_config.virtual_routers.external_router }}"
+    destination: 0.0.0.0/0
+    metric: 10
+
+  - virtual_router: "{{ panos_config.virtual_routers.external_router }}"
+    name: "Azure ALB Probes"
+    interface: "{{ subnets.untrust.interface_name }}"
+    nexthop_type: ip-address
+    nexthop: "{{ subnets.untrust.gateway }}"
+    destination: 168.63.129.16/32
+    metric: 10
+
+  - virtual_router: "{{ panos_config.virtual_routers.external_router }}"
+    name: "Default"
+    interface: "{{ subnets.untrust.interface_name }}"
+    nexthop_type: ip-address
+    nexthop: "{{ subnets.untrust.gateway }}"
+    destination: 0.0.0.0/0
+    metric: 10
+
+  - virtual_router: "{{ panos_config.virtual_routers.external_router }}"
+    name: "Internal-01"
+    interface: "{{ subnets.untrust.interface_name }}"
+    nexthop_type: next-vr
+    nexthop: "{{ panos_config.virtual_routers.internal_router }}"
+    destination: 10.0.0.0/8
+    metric: 10
+
+  - virtual_router: "{{ panos_config.virtual_routers.external_router }}"
+    name: "Internal-02"
+    interface: "{{ subnets.untrust.interface_name }}"
+    nexthop_type: next-vr
+    nexthop: "{{ panos_config.virtual_routers.internal_router }}"
+    destination: 172.16.0.0/12
+    metric: 10
+
+  - virtual_router: "{{ panos_config.virtual_routers.external_router }}"
+    name: "Internal-03"
+    interface: "{{ subnets.untrust.interface_name }}"
+    nexthop_type: next-vr
+    nexthop: "{{ panos_config.virtual_routers.internal_router }}"
+    destination: 192.168.0.0/16
+    metric: 10

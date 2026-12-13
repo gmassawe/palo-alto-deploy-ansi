@@ -1,0 +1,102 @@
+---
+# Panorama servers (leave empty string to skip Panorama configuration)
+panos_panorama_primary_ip: ""
+panos_panorama_secondary_ip: ""
+
+# Optional static override if running the PAN-OS play without the Azure deployment play
+# panos_alb_public_ips:
+#   - 203.0.113.10
+
+panos_config:
+  system:
+    timezone: Europe/Amsterdam
+    login_banner: "Unauthorized access is prohibited!"
+    latitude: "52.3680"
+    longitude: "4.9036"
+    services:
+      disable_http: true
+      disable_http_ocsp: true
+      disable_https: false
+      disable_icmp: false
+      disable_snmp: false
+      disable_ssh: false
+      disable_telnet: true
+      disable_userid_service: true
+      disable_userid_syslog_listener_ssl: true
+      disable_userid_syslog_listener_udp: true
+    snmp:
+      enabled: true
+      location: "Azure, West Europe"
+      contact: "<SNMP Contact>"
+      v3_user: "snmp-monitor"
+      v3_auth_protocol: "SHA"
+      v3_priv_protocol: "AES"
+      v3_auth_password: "{{ vault_snmp_v3_auth_password | default('') }}"
+      v3_priv_password: "{{ vault_snmp_v3_priv_password | default('') }}"
+    ntp:
+      primary: 0.se.pool.ntp.org
+      secondary: 1.se.pool.ntp.org
+    update_schedule:
+      threats:
+        action: download-and-install
+        threshold: 4
+      global_protect_clientless_vpn:
+        action: download-and-install
+        at: "02:00"
+      global_protect_datafile:
+        action: download-and-install
+        at: "01:00"
+      wildfire:
+        action: download-and-install
+      antivirus:
+        at: 15
+        action: download-and-install
+        threshold: 4
+
+  management:
+    admin_lockout_time: 5
+    admin_lockout_failed_attempts: 5
+
+  dns_proxy:
+    name: dnsproxy-default
+    primary: 168.63.129.16
+    secondary: 168.63.129.16
+    cache_enabled: true
+    cache_max_ttl_enabled: true
+    cache_max_ttl: 3600
+    tcp_queries_enabled: true
+
+  interface_management_profile:
+    name: intmgtprofile-default
+    http_ocsp: true
+    ping: true
+    http: false
+    # Enabled so Azure Load Balancer TCP/443 health probes succeed on data-plane interfaces
+    https: true
+    ssh: false
+    snmp: false
+    userid_service: false
+    userid_syslog_listener_ssl: false
+    userid_syslog_listener_udp: false
+    response_pages: false
+    telnet: false
+
+  virtual_routers:
+    internal_router: vr-internal
+    external_router: vr-external
+
+  zones:
+    internal_zone: trust
+    external_zone: untrust
+
+  log_forwarding:
+    name: logfwd-default
+    description: "Default log forwarding profile"
+
+  security_profile_group:
+    name: secprofgroup-default
+    virus: default
+    spyware: default
+    vulnerability: default
+    url_filtering: default
+    wildfire: default

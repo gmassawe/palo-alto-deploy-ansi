@@ -1,0 +1,8 @@
+---
+panos_static_dns_entries:
+  - fqdn: "test1.example.com"
+    ip_addresses:
+      - 192.168.0.1
+  - fqdn: "test2.example.com"
+    ip_addresses:
+      - 192.168.0.2

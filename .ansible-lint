@@ -1,0 +1,11 @@
+---
+profile: production
+exclude_paths:
+  - .git/
+  - .venv/
+  - .github/
+  - roles/azure-deploy-paloalto/files/
+skip_list:
+  - yaml[line-length]
+warn_list:
+  - experimental

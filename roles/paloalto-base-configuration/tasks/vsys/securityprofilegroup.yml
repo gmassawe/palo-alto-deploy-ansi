@@ -1,29 +1,14 @@
-- name: Clear Security Profile Groups for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/vsys/entry[@name='vsys1']/profile-group"
-    command: delete
-
-- name: Create Security Profile Group {{ configuration.securityProfileGroup.name }} for {{ mainItem }}
-  panos_set:
-    ip_address: "{{ mainItem }}"
-    username: "{{ adminUsername }}"
-    password: "{{ adminPassword }}"
-    xpath: "/config/devices/entry[@name='localhost.localdomain']/vsys/entry[@name='vsys1']/profile-group/entry[@name='{{ configuration.securityProfileGroup.name }}']"
-    element: "<virus>
-                <member>{{ configuration.securityProfileGroup.virusProfile }}</member>
-              </virus>
-              <spyware>
-                <member>{{ configuration.securityProfileGroup.spywareProfile }}</member>
-              </spyware>
-              <vulnerability>
-                <member>{{ configuration.securityProfileGroup.vulnerabilityProfile }}</member>
-              </vulnerability>
-              <url-filtering>
-                <member>{{ configuration.securityProfileGroup.urlFilteringProfile }}</member>
-              </url-filtering>
-              <wildfire-analysis>
-                <member>{{ configuration.securityProfileGroup.wildfireAnalysisProfile }}</member>
-              </wildfire-analysis>"
+---
+- name: Configure Security Profile Group ({{ panos_config.security_profile_group.name }})
+  paloaltonetworks.panos.panos_pg:
+    provider: "{{ panos_provider }}"
+    pg_name: "{{ panos_config.security_profile_group.name }}"
+    virus: "{{ panos_config.security_profile_group.virus }}"
+    spyware: "{{ panos_config.security_profile_group.spyware }}"
+    vulnerability: "{{ panos_config.security_profile_group.vulnerability }}"
+    url_filtering: "{{ panos_config.security_profile_group.url_filtering }}"
+    wildfire: "{{ panos_config.security_profile_group.wildfire }}"
+    vsys: "{{ panos_vsys }}"
+    state: present
+  no_log: true
+  notify: Commit PAN-OS configuration

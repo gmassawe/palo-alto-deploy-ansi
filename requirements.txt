@@ -1,4 +1,15 @@
-packaging
-msrestazure
-ansible[azure]
-pan-python
+# Core Ansible engine
+ansible-core>=2.16.0,<2.20.0
+
+# Palo Alto Networks PAN-OS SDK (required by paloaltonetworks.panos)
+pan-os-python>=1.12.1
+xmltodict>=0.13.0
+
+# Azure SDKs: after installing collections with `ansible-galaxy collection install -r requirements.yml`,
+# also install the collection's pinned Azure SDK dependencies:
+#   pip install -r ~/.ansible/collections/ansible_collections/azure/azcollection/requirements.txt
+azure-identity>=1.17.0
+azure-mgmt-resource>=23.1.1
+azure-mgmt-network>=25.4.0
+azure-mgmt-compute>=32.0.0
+packaging>=24.0

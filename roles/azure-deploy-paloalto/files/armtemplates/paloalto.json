@@ -1,0 +1,577 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "2.0.0.0",
+  "parameters": {
+    "environmentShort": {
+      "type": "string",
+      "metadata": {
+        "description": "Short environment identifier (e.g., dev, qa, prd)."
+      }
+    },
+    "locationShort": {
+      "type": "string",
+      "metadata": {
+        "description": "Short Azure region identifier (e.g., we)."
+      }
+    },
+    "commonNameShort": {
+      "type": "string",
+      "metadata": {
+        "description": "Short workload prefix (e.g., pa)."
+      }
+    },
+    "vnetResourceGroupName": {
+      "type": "string",
+      "metadata": {
+        "description": "Resource group containing the target Virtual Network."
+      }
+    },
+    "vnetName": {
+      "type": "string",
+      "metadata": {
+        "description": "Name of the target Virtual Network."
+      }
+    },
+    "mgmtSubnetName": {
+      "type": "string"
+    },
+    "trustSubnetName": {
+      "type": "string"
+    },
+    "untrustSubnetName": {
+      "type": "string"
+    },
+    "firewalls": {
+      "type": "array",
+      "metadata": {
+        "description": "Array of firewall definitions: [{ name, mgmtIp, trustIp, untrustIp, availabilityZone }]."
+      }
+    },
+    "vmSize": {
+      "type": "string",
+      "defaultValue": "Standard_D4s_v3"
+    },
+    "panosPublisher": {
+      "type": "string",
+      "defaultValue": "paloaltonetworks"
+    },
+    "panosOffer": {
+      "type": "string",
+      "defaultValue": "vmseries-flex"
+    },
+    "panosSku": {
+      "type": "string",
+      "defaultValue": "byol"
+    },
+    "panosVersion": {
+      "type": "string",
+      "defaultValue": "latest"
+    },
+    "enableAcceleratedNetworking": {
+      "type": "bool",
+      "defaultValue": true
+    },
+    "adminUsername": {
+      "type": "string"
+    },
+    "adminPassword": {
+      "type": "securestring",
+      "defaultValue": ""
+    },
+    "sshPublicKey": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "mgmtAllowedSourcePrefixes": {
+      "type": "array",
+      "defaultValue": [],
+      "metadata": {
+        "description": "Optional CIDRs allowed to access HTTPS/SSH on management NICs."
+      }
+    },
+    "albPublicPorts": {
+      "type": "array"
+    },
+    "albInternalIps": {
+      "type": "array"
+    },
+    "albPublicPipCount": {
+      "type": "int",
+      "minValue": 1
+    },
+    "albProbePort": {
+      "type": "int",
+      "defaultValue": 443
+    }
+  },
+  "variables": {
+    "envLocation": "[concat(parameters('environmentShort'), '-', parameters('locationShort'))]",
+    "albInternalName": "[concat('alb-', variables('envLocation'), '-', parameters('commonNameShort'), '-internal')]",
+    "albPublicName": "[concat('alb-', variables('envLocation'), '-', parameters('commonNameShort'), '-public')]",
+    "hubVnetId": "[resourceId(parameters('vnetResourceGroupName'), 'Microsoft.Network/virtualNetworks', parameters('vnetName'))]",
+    "mgmtSubnetId": "[concat(variables('hubVnetId'), '/subnets/', parameters('mgmtSubnetName'))]",
+    "trustSubnetId": "[concat(variables('hubVnetId'), '/subnets/', parameters('trustSubnetName'))]",
+    "untrustSubnetId": "[concat(variables('hubVnetId'), '/subnets/', parameters('untrustSubnetName'))]",
+    "albInternalId": "[resourceId('Microsoft.Network/loadBalancers', variables('albInternalName'))]",
+    "albInternalBePoolName": "[concat('be-', variables('albInternalName'))]",
+    "albInternalBePoolId": "[concat(variables('albInternalId'), '/backendAddressPools/', variables('albInternalBePoolName'))]",
+    "albPublicId": "[resourceId('Microsoft.Network/loadBalancers', variables('albPublicName'))]",
+    "albPublicBePoolName": "[concat('be-', variables('albPublicName'))]",
+    "albPublicBePoolId": "[concat(variables('albPublicId'), '/backendAddressPools/', variables('albPublicBePoolName'))]",
+    "nsgNamePublic": "[concat('nsg-', variables('envLocation'), '-', parameters('commonNameShort'), '-public')]",
+    "nsgNameMgmt": "[concat('nsg-', variables('envLocation'), '-', parameters('commonNameShort'), '-mgmt')]",
+    "useSshKey": "[not(empty(parameters('sshPublicKey')))]",
+    "linuxConfiguration": {
+      "disablePasswordAuthentication": "[variables('useSshKey')]",
+      "ssh": "[if(variables('useSshKey'), createObject('publicKeys', createArray(createObject('path', concat('/home/', parameters('adminUsername'), '/.ssh/authorized_keys'), 'keyData', parameters('sshPublicKey')))), json('null'))]"
+    },
+    "mgmtNsgRules": "[if(empty(parameters('mgmtAllowedSourcePrefixes')), createArray(), createArray(createObject('name', 'Allow_Mgmt_Admin', 'properties', createObject('description', 'Allow HTTPS and SSH to Palo Alto Management from approved CIDRs', 'protocol', 'Tcp', 'sourcePortRange', '*', 'destinationPortRanges', createArray('22', '443'), 'sourceAddressPrefixes', parameters('mgmtAllowedSourcePrefixes'), 'destinationAddressPrefix', '*', 'access', 'Allow', 'priority', 100, 'direction', 'Inbound'))))]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2023-09-01",
+      "name": "[variables('nsgNameMgmt')]",
+      "location": "[resourceGroup().location]",
+      "properties": {
+        "securityRules": "[variables('mgmtNsgRules')]"
+      }
+    },
+    {
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2023-09-01",
+      "name": "[variables('nsgNamePublic')]",
+      "location": "[resourceGroup().location]",
+      "properties": {
+        "securityRules": [
+          {
+            "name": "Allow_any",
+            "properties": {
+              "description": "Allow inbound traffic to Palo Alto VM-Series Untrust interface",
+              "protocol": "*",
+              "sourcePortRange": "*",
+              "destinationPortRange": "*",
+              "sourceAddressPrefix": "*",
+              "destinationAddressPrefix": "*",
+              "access": "Allow",
+              "priority": 100,
+              "direction": "Inbound"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2023-09-01",
+      "name": "[concat('pip-', variables('albPublicName'), '-', padLeft(copyIndex('pipAlbLoop', 1), 2, '0'))]",
+      "location": "[resourceGroup().location]",
+      "sku": {
+        "name": "Standard",
+        "tier": "Regional"
+      },
+      "copy": {
+        "name": "pipAlbLoop",
+        "count": "[parameters('albPublicPipCount')]"
+      },
+      "properties": {
+        "publicIPAddressVersion": "IPv4",
+        "publicIPAllocationMethod": "Static",
+        "idleTimeoutInMinutes": 4
+      }
+    },
+    {
+      "type": "Microsoft.Network/loadBalancers",
+      "apiVersion": "2023-09-01",
+      "name": "[variables('albInternalName')]",
+      "location": "[resourceGroup().location]",
+      "sku": {
+        "name": "Standard",
+        "tier": "Regional"
+      },
+      "properties": {
+        "copy": [
+          {
+            "name": "frontendIPConfigurations",
+            "count": "[length(parameters('albInternalIps'))]",
+            "input": {
+              "name": "[concat('fe-', variables('albInternalName'), '-', padLeft(copyIndex('frontendIPConfigurations', 1), 2, '0'))]",
+              "properties": {
+                "privateIPAddress": "[parameters('albInternalIps')[copyIndex('frontendIPConfigurations')]]",
+                "privateIPAllocationMethod": "Static",
+                "subnet": {
+                  "id": "[variables('trustSubnetId')]"
+                }
+              }
+            }
+          },
+          {
+            "name": "loadBalancingRules",
+            "count": "[length(parameters('albInternalIps'))]",
+            "input": {
+              "name": "[concat('lbr-', variables('albInternalName'), '-', padLeft(copyIndex('loadBalancingRules', 1), 2, '0'))]",
+              "properties": {
+                "frontendIPConfiguration": {
+                  "id": "[concat(variables('albInternalId'), '/frontendIPConfigurations/', 'fe-', variables('albInternalName'), '-', padLeft(copyIndex('loadBalancingRules', 1), 2, '0'))]"
+                },
+                "frontendPort": 0,
+                "backendPort": 0,
+                "enableFloatingIP": true,
+                "idleTimeoutInMinutes": 4,
+                "protocol": "All",
+                "loadDistribution": "SourceIP",
+                "disableOutboundSnat": false,
+                "backendAddressPool": {
+                  "id": "[variables('albInternalBePoolId')]"
+                },
+                "probe": {
+                  "id": "[concat(variables('albInternalId'), '/probes/', 'hp-', variables('albInternalName'))]"
+                }
+              }
+            }
+          }
+        ],
+        "backendAddressPools": [
+          {
+            "name": "[variables('albInternalBePoolName')]"
+          }
+        ],
+        "probes": [
+          {
+            "name": "[concat('hp-', variables('albInternalName'))]",
+            "properties": {
+              "protocol": "Tcp",
+              "port": "[parameters('albProbePort')]",
+              "intervalInSeconds": 5,
+              "numberOfProbes": 2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/loadBalancers",
+      "apiVersion": "2023-09-01",
+      "name": "[variables('albPublicName')]",
+      "location": "[resourceGroup().location]",
+      "sku": {
+        "name": "Standard",
+        "tier": "Regional"
+      },
+      "dependsOn": [
+        "pipAlbLoop"
+      ],
+      "properties": {
+        "copy": [
+          {
+            "name": "frontendIPConfigurations",
+            "count": "[parameters('albPublicPipCount')]",
+            "input": {
+              "name": "[concat('fe-', variables('albPublicName'), '-', padLeft(copyIndex('frontendIPConfigurations', 1), 2, '0'))]",
+              "properties": {
+                "publicIPAddress": {
+                  "id": "[resourceId('Microsoft.Network/publicIPAddresses', concat('pip-', variables('albPublicName'), '-', padLeft(copyIndex('frontendIPConfigurations', 1), 2, '0')))]"
+                }
+              }
+            }
+          },
+          {
+            "name": "loadBalancingRules",
+            "count": "[mul(parameters('albPublicPipCount'), length(parameters('albPublicPorts')))]",
+            "input": {
+              "name": "[concat('lbr-', variables('albPublicName'), '-', padLeft(add(div(copyIndex('loadBalancingRules'), length(parameters('albPublicPorts'))), 1), 2, '0'), '_', parameters('albPublicPorts')[mod(copyIndex('loadBalancingRules'), length(parameters('albPublicPorts')))])]",
+              "properties": {
+                "frontendIPConfiguration": {
+                  "id": "[concat(variables('albPublicId'), '/frontendIPConfigurations/', 'fe-', variables('albPublicName'), '-', padLeft(add(div(copyIndex('loadBalancingRules'), length(parameters('albPublicPorts'))), 1), 2, '0'))]"
+                },
+                "frontendPort": "[parameters('albPublicPorts')[mod(copyIndex('loadBalancingRules'), length(parameters('albPublicPorts')))]]",
+                "backendPort": "[parameters('albPublicPorts')[mod(copyIndex('loadBalancingRules'), length(parameters('albPublicPorts')))]]",
+                "enableFloatingIP": true,
+                "idleTimeoutInMinutes": 4,
+                "protocol": "Tcp",
+                "loadDistribution": "SourceIP",
+                "disableOutboundSnat": false,
+                "backendAddressPool": {
+                  "id": "[variables('albPublicBePoolId')]"
+                },
+                "probe": {
+                  "id": "[concat(variables('albPublicId'), '/probes/', 'hp-', variables('albPublicName'))]"
+                }
+              }
+            }
+          }
+        ],
+        "backendAddressPools": [
+          {
+            "name": "[variables('albPublicBePoolName')]"
+          }
+        ],
+        "probes": [
+          {
+            "name": "[concat('hp-', variables('albPublicName'))]",
+            "properties": {
+              "protocol": "Tcp",
+              "port": "[parameters('albProbePort')]",
+              "intervalInSeconds": 5,
+              "numberOfProbes": 2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2023-09-01",
+      "name": "[concat('pip-', parameters('firewalls')[copyIndex()].name, '-mgmt')]",
+      "location": "[resourceGroup().location]",
+      "sku": {
+        "name": "Standard",
+        "tier": "Regional"
+      },
+      "zones": [
+        "[parameters('firewalls')[copyIndex()].availabilityZone]"
+      ],
+      "copy": {
+        "name": "pipMgmtLoop",
+        "count": "[length(parameters('firewalls'))]"
+      },
+      "properties": {
+        "publicIPAddressVersion": "IPv4",
+        "publicIPAllocationMethod": "Static",
+        "idleTimeoutInMinutes": 4
+      }
+    },
+    {
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2023-09-01",
+      "name": "[concat('pip-', parameters('firewalls')[copyIndex()].name, '-outside')]",
+      "location": "[resourceGroup().location]",
+      "sku": {
+        "name": "Standard",
+        "tier": "Regional"
+      },
+      "zones": [
+        "[parameters('firewalls')[copyIndex()].availabilityZone]"
+      ],
+      "copy": {
+        "name": "pipOutsideLoop",
+        "count": "[length(parameters('firewalls'))]"
+      },
+      "properties": {
+        "publicIPAddressVersion": "IPv4",
+        "publicIPAllocationMethod": "Static",
+        "idleTimeoutInMinutes": 4
+      }
+    },
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2023-09-01",
+      "name": "[concat('nic-', parameters('firewalls')[copyIndex()].name, '-01')]",
+      "location": "[resourceGroup().location]",
+      "copy": {
+        "name": "nicMgmtLoop",
+        "count": "[length(parameters('firewalls'))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', concat('pip-', parameters('firewalls')[copyIndex()].name, '-mgmt'))]",
+        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('nsgNameMgmt'))]"
+      ],
+      "properties": {
+        "ipConfigurations": [
+          {
+            "name": "ipconfig1",
+            "properties": {
+              "privateIPAddress": "[parameters('firewalls')[copyIndex()].mgmtIp]",
+              "privateIPAllocationMethod": "Static",
+              "publicIPAddress": {
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', concat('pip-', parameters('firewalls')[copyIndex()].name, '-mgmt'))]"
+              },
+              "subnet": {
+                "id": "[variables('mgmtSubnetId')]"
+              },
+              "primary": true,
+              "privateIPAddressVersion": "IPv4"
+            }
+          }
+        ],
+        "enableAcceleratedNetworking": false,
+        "enableIPForwarding": false,
+        "networkSecurityGroup": {
+          "id": "[resourceId('Microsoft.Network/networkSecurityGroups', variables('nsgNameMgmt'))]"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2023-09-01",
+      "name": "[concat('nic-', parameters('firewalls')[copyIndex()].name, '-02')]",
+      "location": "[resourceGroup().location]",
+      "copy": {
+        "name": "nicTrustLoop",
+        "count": "[length(parameters('firewalls'))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/loadBalancers', variables('albInternalName'))]"
+      ],
+      "properties": {
+        "ipConfigurations": [
+          {
+            "name": "ipconfig1",
+            "properties": {
+              "privateIPAddress": "[parameters('firewalls')[copyIndex()].trustIp]",
+              "privateIPAllocationMethod": "Static",
+              "subnet": {
+                "id": "[variables('trustSubnetId')]"
+              },
+              "primary": true,
+              "privateIPAddressVersion": "IPv4",
+              "loadBalancerBackendAddressPools": [
+                {
+                  "id": "[variables('albInternalBePoolId')]"
+                }
+              ]
+            }
+          }
+        ],
+        "enableAcceleratedNetworking": "[parameters('enableAcceleratedNetworking')]",
+        "enableIPForwarding": true
+      }
+    },
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2023-09-01",
+      "name": "[concat('nic-', parameters('firewalls')[copyIndex()].name, '-03')]",
+      "location": "[resourceGroup().location]",
+      "copy": {
+        "name": "nicUntrustLoop",
+        "count": "[length(parameters('firewalls'))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', concat('pip-', parameters('firewalls')[copyIndex()].name, '-outside'))]",
+        "[resourceId('Microsoft.Network/loadBalancers', variables('albPublicName'))]",
+        "[resourceId('Microsoft.Network/networkSecurityGroups', variables('nsgNamePublic'))]"
+      ],
+      "properties": {
+        "ipConfigurations": [
+          {
+            "name": "ipconfig1",
+            "properties": {
+              "privateIPAddress": "[parameters('firewalls')[copyIndex()].untrustIp]",
+              "privateIPAllocationMethod": "Static",
+              "publicIPAddress": {
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', concat('pip-', parameters('firewalls')[copyIndex()].name, '-outside'))]"
+              },
+              "subnet": {
+                "id": "[variables('untrustSubnetId')]"
+              },
+              "primary": true,
+              "privateIPAddressVersion": "IPv4",
+              "loadBalancerBackendAddressPools": [
+                {
+                  "id": "[variables('albPublicBePoolId')]"
+                }
+              ]
+            }
+          }
+        ],
+        "enableAcceleratedNetworking": "[parameters('enableAcceleratedNetworking')]",
+        "enableIPForwarding": true,
+        "networkSecurityGroup": {
+          "id": "[resourceId('Microsoft.Network/networkSecurityGroups', variables('nsgNamePublic'))]"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2023-09-01",
+      "name": "[parameters('firewalls')[copyIndex()].name]",
+      "location": "[resourceGroup().location]",
+      "zones": [
+        "[parameters('firewalls')[copyIndex()].availabilityZone]"
+      ],
+      "copy": {
+        "name": "vmLoop",
+        "count": "[length(parameters('firewalls'))]"
+      },
+      "plan": {
+        "name": "[parameters('panosSku')]",
+        "product": "[parameters('panosOffer')]",
+        "publisher": "[parameters('panosPublisher')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/networkInterfaces', concat('nic-', parameters('firewalls')[copyIndex()].name, '-01'))]",
+        "[resourceId('Microsoft.Network/networkInterfaces', concat('nic-', parameters('firewalls')[copyIndex()].name, '-02'))]",
+        "[resourceId('Microsoft.Network/networkInterfaces', concat('nic-', parameters('firewalls')[copyIndex()].name, '-03'))]"
+      ],
+      "properties": {
+        "hardwareProfile": {
+          "vmSize": "[parameters('vmSize')]"
+        },
+        "storageProfile": {
+          "imageReference": {
+            "publisher": "[parameters('panosPublisher')]",
+            "offer": "[parameters('panosOffer')]",
+            "sku": "[parameters('panosSku')]",
+            "version": "[parameters('panosVersion')]"
+          },
+          "osDisk": {
+            "osType": "Linux",
+            "name": "[concat('osdisk-', parameters('firewalls')[copyIndex()].name)]",
+            "createOption": "FromImage",
+            "caching": "ReadWrite",
+            "managedDisk": {
+              "storageAccountType": "StandardSSD_LRS"
+            }
+          }
+        },
+        "osProfile": {
+          "computerName": "[parameters('firewalls')[copyIndex()].name]",
+          "adminUsername": "[parameters('adminUsername')]",
+          "adminPassword": "[if(variables('useSshKey'), json('null'), parameters('adminPassword'))]",
+          "linuxConfiguration": "[variables('linuxConfiguration')]"
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            {
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', concat('nic-', parameters('firewalls')[copyIndex()].name, '-01'))]",
+              "properties": {
+                "primary": true
+              }
+            },
+            {
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', concat('nic-', parameters('firewalls')[copyIndex()].name, '-02'))]",
+              "properties": {
+                "primary": false
+              }
+            },
+            {
+              "id": "[resourceId('Microsoft.Network/networkInterfaces', concat('nic-', parameters('firewalls')[copyIndex()].name, '-03'))]",
+              "properties": {
+                "primary": false
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "albPublicIps": {
+      "type": "array",
+      "copy": {
+        "count": "[parameters('albPublicPipCount')]",
+        "input": "[reference(resourceId('Microsoft.Network/publicIPAddresses', concat('pip-', variables('albPublicName'), '-', padLeft(copyIndex(1), 2, '0')))).ipAddress]"
+      }
+    },
+    "firewallManagementPublicIps": {
+      "type": "array",
+      "copy": {
+        "count": "[length(parameters('firewalls'))]",
+        "input": {
+          "name": "[parameters('firewalls')[copyIndex()].name]",
+          "publicIp": "[reference(resourceId('Microsoft.Network/publicIPAddresses', concat('pip-', parameters('firewalls')[copyIndex()].name, '-mgmt'))).ipAddress]"
+        }
+      }
+    }
+  }
+}

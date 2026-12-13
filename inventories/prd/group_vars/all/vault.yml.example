@@ -1,0 +1,9 @@
+---
+# Copy this file to inventories/prd/group_vars/all/vault.yml and encrypt with:
+#   ansible-vault encrypt inventories/prd/group_vars/all/vault.yml
+vault_panos_admin_password: "CHANGE_ME_STRONG_PASSWORD"
+# Optional: prefer API key over username/password once the firewall is bootstrapped
+vault_panos_api_key: ""
+# SNMPv3 credentials (authPriv)
+vault_snmp_v3_auth_password: "CHANGE_ME_SNMP_AUTH_PASS"
+vault_snmp_v3_priv_password: "CHANGE_ME_SNMP_PRIV_PASS"
